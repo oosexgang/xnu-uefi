@@ -1,5 +1,15 @@
 # Changelog
 
+## Not released yet
+
+- The Xiaomi 14 Civi (chenfeng, SM8635) has a board package, by Mohan Biswas: Darwin reaches the lock screen on it.
+- A phone whose bootloader leaves the storage asleep (the 14 Civi: no partitions found) has it woken, and its units asked
+  again. A phone whose storage answers gets no new command.
+- `touch-synaptics` (a Synaptics TCM screen) beside `touch-spi`. The two had the same bit in `board.h`; `touch-spi` is now
+  1 << 24.
+- tools/ios/build.sh: `APPS=` puts the user's own applications into the system image; the kernel step makes the Wi-Fi
+  radio's message tables when ath11k's sources are there.
+
 ## 0.8.1 (2026-12-20)
 
 - tools/ios/run.sh: the shaders a run compiled for the GPU are taken off the phone as it ends and put into the small

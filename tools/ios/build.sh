@@ -64,18 +64,17 @@ focaltech() {
 	fi
 }
 
-# ath11k's WLFW message descriptions (wifi_step=15's exchange): generated from its sources
-# (kernel/lx/build.sh fetch) into drivers/board/wlfw_ath11k.h. Without the header the kernel
-# builds the "exchange is not built in" stub and step 15 fails on the phone, so a missing
-# header stops the build here instead, with the way out named.
+# ath11k's WLFW message descriptions (wifi_step=15's exchange): generated from its sources (kernel/lx/build.sh fetch, which
+# the wifi step below does too) into drivers/board/wlfw_ath11k.h. Without the header the kernel is built all the same, with
+# a stub that says the exchange is not built in: only step 15 of wifi_step needs it, so it is said and nothing stops.
 wlfw() {
 	local header=$KERNEL_TREE/drivers/board/wlfw_ath11k.h
-	if ! (cd "$KERNEL_TREE" && bash tools/mk-wlfw.sh); then
-		[ -s "$header" ] || die "no $header: wifi_step=15 would not be built in (cd $KERNEL_TREE && bash kernel/lx/build.sh fetch, then build again)"
-		say "ath11k sources not fetched; keeping the wlfw_ath11k.h already there"
+	[ -f "$KERNEL_TREE/tools/mk-wlfw.sh" ] || return 0      # (a kernel from before it)
+	if ! (cd "$KERNEL_TREE" && "$BASH5" tools/mk-wlfw.sh) && [ -s "$header" ]; then
+		say "ath11k's sources are not fetched: the wlfw_ath11k.h already there is kept"
 	fi
 	[ -s "$header" ] && grep -q 'WLFW_PIPES' "$header" ||
-		die "no usable $header: wifi_step=15 would not be built in (cd $KERNEL_TREE && bash kernel/lx/build.sh fetch, then build again)"
+		say "no wlfw_ath11k.h: wifi_step=15 is not built in (cd $KERNEL_TREE && bash kernel/lx/build.sh fetch, then build again)"
 }
 
 step() {
