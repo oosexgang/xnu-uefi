@@ -1,12 +1,37 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 (2026-12-20)
 
+- tools/ios/run.sh: the shaders a run compiled for the GPU are taken off the phone as it ends and put into the small
+  image. Until now every start from RAM compiled all of them again, while the interface moved.
+- EROFS made with the full index (mkfs.erofs -Elegacy-compress) is read right: its compressed files came out with the right
+  size and the wrong bytes, and nothing said so.
+- A damaged partition does not take the loader down. Its file systems were read from images spoilt in some thousand ways
+  (`arch/arm64/boot/tests/fs/fuzz.sh`), and what that found is put right: an ext4 without the types of its names could
+  write past a buffer on the stack; EROFS indexes that contradict one another were read past the work area; a FAT or exFAT
+  chain that bites its tail, an exFAT folder of no length and a huge ext4 folder had no end; super's tables are checked
+  before its partitions are listed, and an extent past its device's end is refused.
+- A FAT or exFAT file is read on from where its last piece ended, not looked for from its first cluster each time.
+- The kernel's driver for Synaptics and Novatek touch screens on SPI is told which of the two the phone's tree names
+  (`touch_maker=`), and gets a Novatek's firmware from the vendor partition as the other parts do. A board package may
+  list `touch-spi`; `tools/boards.py new --dts` writes the touch controller's wiring from the phone's tree. Not seen on a
+  phone yet.
 - adb in the UEFI for phones with an eUSB2 PHY (`qcom,usb-snps-eusb2-phy`, the 8 Gen 2 and newer), after Linux's driver, and
   the 8 Gen 2's clocks. On a newer chip the clocks stay as the bootloader left them. Not seen on a phone yet: issue 1.
 - The same for cliffs (SM8635, the 8s Gen 3): its USB clocks are at the 8 Gen 2's offsets (`gcc-cliffs.c`). Its PHY's
   reference clock switch is left as the bootloader left it: reading pineapple's tcsrcc at that switch hangs a
   Xiaomi 14 Civi (chenfeng) until the watchdog resets it. Seen on that phone: the UEFI answers adb.
+- A phone whose bootloader takes the image, answers `OKAY` and stays on its own logo (issue 6, a Nothing Phone (3a)): its
+  own boot image has header 4, and OpenCore made header 1 for every such phone. The recovery's ZIP now writes the UEFI in
+  both, `UEFI-NAME.img` and `UEFI-NAME-header4.img`, and says which to try second. The Phone (3a) gets 4 first: another
+  project's XNU starts on it that way. Not seen on that phone with this UEFI yet.
+- The 7s Gen 3 (SM7635, volcano) is known by name. USB clocks for it, for the 8 Gen 3 (issues 4 and 7) and for the 8 Elite,
+  and the 8 Elite's own PHY (`qcom,usb-m31-eusb2-phy`, issues 3 and 5), after Linux's drivers. Not seen on a phone yet.
+- Why reading pineapple's tcsrcc hung the 14 Civi: the offset was Linux's, which counts from 0x1fc0000, and the phone's tree
+  has the unit begin at 0x1f40000. It was another register.
+- The screen's size is taken from the panel in the phone's tree where the recovery does not say it. Where nobody does, the
+  report and the log say so: until now the UEFI ran with nothing on the screen.
+- The report no longer calls RAM taken at 0xF0000000 missing where the kit has a loader for another address: it names it.
 - The codename is the phone's own. A name many phones have, such as "mivendor" of Xiaomi's vendor partition, is passed over
   for the next one the phone says. Installing checks an image by the phone's own names only, so that one made for another
   phone with the same vendor partition is refused. An image made under such a name has to be made again.
