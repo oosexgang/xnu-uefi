@@ -80,11 +80,24 @@ def header_version(p: dict) -> int:
     kernel -- what ABLs of every generation take from fastboot boot (a POCO X5 Pro's, whose own boot image is newer,
     boots it). 3 and 4 are made too, for an ABL that will take nothing older (Booter > Fastboot > HeaderVersion).
     MediaTek's newer LKs: the phone's own, whichever (3 and 4: the trees are vendor_boot's, as the phone has them).
-    LK: 0 when not known, since an older one reads a version as the size of a device tree table (OcLkLib)."""
-    found = p['boot'].get('header_version')
+    LK: 0 when not known, since an older one reads a version as the size of a device tree table (OcLkLib).
+    A phone seen to start another one has it in Include/Devices.json (boot, fastboot_header)."""
+    found, seen = p['boot'].get('header_version'), ((p.get('known') or {}).get('boot') or {}).get('fastboot_header')
+    if seen is not None:
+        return seen
     if found in (3, 4) and p.get('vendor') == OcSocLib.MEDIATEK:
         return found
     return found if found in (0, 1, 2) else 0 if p['boot'].get('bootloader') == OcLkLib.LK else 1
+
+
+def other_header(p: dict) -> int | None:
+    """The header to try where the bootloader takes the image and then stands still with its own logo on: an ABL phone whose
+    own boot image is 3 or 4 gets 1 (header_version), and not every such ABL starts that. Its own then; or 1 where its own
+    is what it gets. None: there is no other."""
+    own, made = p['boot'].get('header_version'), header_version(p)
+    if own not in (3, 4) or p['boot'].get('bootloader') == OcLkLib.LK:
+        return None
+    return own if made != own else 1
 
 
 def lk_of(p: dict) -> dict:

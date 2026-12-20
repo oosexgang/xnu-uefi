@@ -10,6 +10,8 @@ from pathlib import Path
 from . import OcAvbLib as avb, OcBootImageLib as bootimg, OcDeviceTreeLib as fdt, OcDarwinLib as darwin_lib, OcLkLib as lk, OcSocLib as socs, OcUsbLib
 
 DEVICES = json.loads((Path(__file__).resolve().parents[1] / 'Include/Devices.json').read_text())
+# where else a kit has a loader that looks for its payload, for phones whose RAM is not free at 0xF0000000 (the UEFI alone)
+OTHER_BASES = (0xB0000000, 0xD0000000, 0x90000000, 0x70000000, 0x50000000)
 APPLE = {'name': 'iPhone 11', 'model': 'iPhone12,1', 'system': 'iOS'}
 BUILDS = {'24B119': '27.2', '23G90': '26.6.2'}
 SPLASH_LABELS = ('cont_splash_region', 'splash_region', 'cont_splash_mem', 'disp_rdump_region', 'display reserved',
@@ -74,6 +76,20 @@ def splash(root: fdt.Node, regs) -> tuple[int, int] | None:
             if found:
                 return found[0]
     return None
+
+
+def panel_size(root: fdt.Node, named: str = '') -> tuple[int, int] | None:
+    """(width, height) by the tree, where the running system did not say: of the panel the bootloader NAMED for Android, or
+    of the only one there is. None where it stays a guess."""
+    sizes = {}
+    for path, node in root.walk():
+        panel = path.split('/qcom,mdss-dsi-display-timings', 1)[0].rpartition('/')[2]
+        width, height = node.cell('qcom,mdss-dsi-panel-width'), node.cell('qcom,mdss-dsi-panel-height')
+        if width and height:
+            sizes.setdefault(panel, (width, height))
+    if named in sizes:
+        return sizes[named]
+    return next(iter(sizes.values())) if len(set(sizes.values())) == 1 else None
 
 
 def mediatek_screen(root: fdt.Node) -> tuple[int, int] | None:
@@ -168,6 +184,11 @@ def payload_room(root: fdt.Node, regs, base: int = 0xF0000000, size: int = 0x040
         if b < base + size and b + s > base:
             return f'the phone reserves it ({name})'
     return ''
+
+
+def payload_elsewhere(root: fdt.Node, regs) -> int:
+    """The first of OTHER_BASES, as OpenCoreBoot.loaders_of goes through them, that is free on this phone; 0 for none."""
+    return next((base for base in sorted(OTHER_BASES, reverse=True) if not payload_room(root, regs, base)), 0)
 
 
 def atomics(cpuinfo: str) -> bool | None:
@@ -298,6 +319,10 @@ def profile(dump: Path) -> dict:
     match = re.search(r'msm_drm\.dsi_display0=([^\s:]+)', cmdline)
     if match:
         p['display']['panel'] = match.group(1)
+    if root and not (p['display'].get('width') and p['display'].get('height')):
+        size = panel_size(root, p['display'].get('panel', ''))
+        if size:
+            p['display'].update(width=size[0], height=size[1], size_from='the panel in the device tree')
     meminfo = (dump / 'proc/meminfo').read_text() if (dump / 'proc/meminfo').is_file() else ''
     match = re.search(r'MemTotal:\s+(\d+) kB', meminfo)
     if match:
@@ -327,6 +352,7 @@ def profile(dump: Path) -> dict:
     if root:
         p['payload_taken'] = payload_room(root, regs)
         p['payload_free'] = not p['payload_taken']
+        p['payload_elsewhere'] = payload_elsewhere(root, regs) if p['payload_taken'] else 0
     p['files']['stock_lk'] = sorted(f.name for f in (dump / 'bootloader').glob('*.img')) if (dump / 'bootloader').is_dir() else []
     return p
 
@@ -381,6 +407,8 @@ def checklist(p: dict, efi: Path | None = None) -> list[tuple[str, str, str]]:
     add(bool(p['cpus'].get('cores')), 'the device tree', 'dump again with root (opencore dump --root)')
     add('framebuffer' in p['display'], 'the framebuffer\'s address (the loader knows the phone by it)',
         'the device tree had no splash region: dump with root, or read it from the loader\'s first line')
+    add(bool(p['display'].get('width') and p['display'].get('height')), 'the screen\'s size (nothing is drawn without it)',
+        'neither the system nor the device tree said it: config.plist, UEFI > Output > Width and Height')
     # (what the kernel is built for: an LK phone starts OpenDuet and the loader, and its chip is mostly older than this)
     if p['cpus'].get('atomics') is not None:
         add(p['cpus']['atomics'], 'an ARMv8.2 processor (atomic instructions)',
@@ -398,7 +426,10 @@ def checklist(p: dict, efi: Path | None = None) -> list[tuple[str, str, str]]:
         add(bool(p['boot'].get('avb')), 'the stock boot image\'s AVB footer (a Pixel\'s bootloader reads the OS '
             'version from it)', 'dump with root, or copy the stock boot.img to DUMP/boot/boot.img', hard=False)
     add(p.get('payload_free') is not False, 'free RAM at 0xF0000000 for the payload (where the loader looks)',
-        f'{p.get("payload_taken") or "it is taken"}: Darwin\'s loader must be built with another PAYLOAD_BASE')
+        (p.get('payload_taken') or 'it is taken') +
+        (f'. The UEFI alone is made with a kit\'s loader for {p["payload_elsewhere"]:#x}, where it is free; an image with the kernel '
+         'needs a loader built with that PAYLOAD_BASE' if p.get('payload_elsewhere')
+         else ': Darwin\'s loader must be built with another PAYLOAD_BASE'), hard=not p.get('payload_elsewhere'))
     add(p['files']['firmware'] > 0, 'the phone\'s firmware (GPU, Wi-Fi, sound)', 'the dump has none', hard=False)
     if efi is not None:
         for path, what, how in (('BOOT/BOOTAA64.EFI', 'the loader', 'Darwin: arch/arm64/boot/build.sh, or --loader FILE'),

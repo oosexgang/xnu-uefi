@@ -144,6 +144,30 @@ class UefiAlone(unittest.TestCase):
             self.image(lambda base: False)
         self.assertIn('0xb0000000', str(stopped.exception))
 
+    def test_the_second_image(self):
+        """Issue 6: the same kernel in both, the trees behind it in one, nothing but it in the other."""
+        p = {'codename': 'x', 'vendor': 'qualcomm', 'boot': {'header_version': 4, 'bootloader': OcLkLib.ABL}, 'files': {'stock_dtb': True}}
+        config = C.load(self.efi)
+        config['Booter']['Fastboot'].update(Bootloader=OcLkLib.ABL, HeaderVersion=1, OsVersion=(17 << 25) | (26 << 4) | 12,
+                                            PageSize=4096, Addresses={}, MediaTekHeader=False)
+        C.save(self.efi, config)
+        trees = lk.tree('one')
+        (self.efi / C.BOOT_DTB).write_bytes(trees)
+        stale, OcDuetLib.stale = OcDuetLib.stale, lambda driver: False
+        try:
+            base, payload = OpenCoreBoot.uefi_alone(self.efi, self.kit, lambda base: base == 0x70000000)
+            first = OpenCoreBoot.image_of(self.efi, payload, self.out / 'UEFI-x.img', base)
+            second = OpenCore.second_image(p, self.efi, payload, first, base)
+            self.assertIsNone(OpenCore.second_image({**p, 'boot': {**p['boot'], 'header_version': 2}}, self.efi, payload, first, base))
+        finally:
+            OcDuetLib.stale = stale
+        self.assertEqual(second.name, 'UEFI-x-header4.img')
+        one, four = (bootimg.parts_of(path.read_bytes()).kernel for path in (first, second))
+        self.assertEqual(one, four + trees)
+        self.assertEqual(struct.unpack_from('<I', second.read_bytes(), 40)[0], 4)
+        self.assertEqual(OcDuetLib.CONFIG.unpack_from(gzip.decompress(four), OcDuetLib.CONFIG_AT)[3], 0x70000000)
+        self.assertEqual(C.load(self.efi)['Booter']['Fastboot']['HeaderVersion'], 1)
+
     def test_a_kernel_the_phone_cannot_run(self):
         self.assertEqual(OpenCore.no_kernel(self.profile, self.efi), ['this kit has no kernel in it'])
         kernel = self.efi / C.KERNEL

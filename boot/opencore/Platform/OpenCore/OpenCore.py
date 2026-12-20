@@ -77,7 +77,7 @@ from Library import OcDeviceTreeLib, OcRecoveryLib
 from Library.OcDarwinLib import find, newer_bash, python312
 
 from . import OpenCoreBoot, OpenCoreSetup, OpenCoreShell
-from .OpenCoreBuild import BuildError, build, teach_darwin
+from .OpenCoreBuild import BuildError, build, other_header, teach_darwin
 from .OpenCoreUi import Stop, say, step, yes
 
 HERE = Path(__file__).resolve().parents[2]
@@ -474,6 +474,21 @@ def no_kernel(p: dict, efi: Path) -> list[str]:
     return why or C.validate(efi)[0]
 
 
+def second_image(p: dict, efi: Path, payload: bytes, image: Path, base: int | None) -> Path | None:
+    """IMAGE once more with the other boot image header (other_header), beside it. None where there is none, or
+    no room: the first is what was asked for."""
+    header = other_header(p)
+    if header is None or header < 3 and not p['files'].get('stock_dtb'):
+        return None
+    out = image.with_name(f'{image.stem}-header{header}{image.suffix}')
+    try:
+        return OpenCoreBoot.image_of(efi, payload, out, base, header)
+    except (OSError, Stop) as error:
+        out.unlink(missing_ok=True)
+        say(f'  note: no second image, with header {header}: {error}')
+        return None
+
+
 def recovery(a, device) -> int:
     """opencore recovery [ZIP]: from a custom recovery (Platform/OpenRecovery), to files on the phone's storage. No
     partition is written but, with --install, the one this recovery is started from: the UEFI takes its place."""
@@ -505,7 +520,7 @@ def recovery(a, device) -> int:
     efi = build(out / 'dump', out, a.darwin, a.kernel, a.loader, a.dtb, None, None, a.arg, say)
     why = no_kernel(p, efi)
     for old in out.glob('*.img'):
-        old.unlink()                             # (an earlier flash's: one image is there, this one's)
+        old.unlink()                             # (an earlier flash's: what is there is this one's)
     if why:
         step('3. Making the UEFI (OpenDuet and the loader, no kernel)')
         for each in why:
@@ -521,6 +536,9 @@ def recovery(a, device) -> int:
         image = OpenCoreBoot.image_of(efi, payload, out / f'Darwin-{name}.img')
     if not p['display'].get('framebuffer'):
         say('  note: the screen\'s address is not in the phone\'s tree: the image starts with a dark screen')
+    elif not (p['display'].get('width') and p['display'].get('height')):
+        say('  note: the screen\'s size was not found: the UEFI draws nothing, and the phone keeps its maker\'s logo on. The size')
+        say('    goes into config.plist, UEFI > Output > Width and Height')
     if p['maker'].lower() == 'samsung':
         say('  note: a Samsung has no fastboot: it can only be started from a partition, at your own risk')
     if cannot:
@@ -546,10 +564,14 @@ def recovery(a, device) -> int:
         say(f'  To have the recovery back: fastboot flash {name}, and that file')
         say(f'RESULT {image}')
         return 0
+    other = second_image(p, efi, payload, image, base) if root != OcRecoveryLib.IN_RAM else None
     OcRecoveryLib.hand_over(root)
     say()
     say(f'  {OpenCoreBoot.size_text(image.stat().st_size)}: {image}')
     say(f'  Start it from a computer: fastboot boot {image.name}')
+    if other:
+        say(f'  If the phone takes it and stays on its maker\'s logo: fastboot boot {other.name}')
+        say('    (the same UEFI in a boot image of the other kind)')
     say('  Nothing was written to a partition.')
     say(f'RESULT {image}')
     return 0

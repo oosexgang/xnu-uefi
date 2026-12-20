@@ -186,14 +186,16 @@ def darwin_of(efi: Path, extra_args: list[str] | None = None) -> bytes:
         raise Stop(str(error))
 
 
-def image_of(efi: Path, payload_blob: bytes, out: Path, base: int | None = None) -> Path:
-    """BASE: where the payload goes, when not where the config says (pack_uefi's loaders)."""
+def image_of(efi: Path, payload_blob: bytes, out: Path, base: int | None = None, header: int | None = None) -> Path:
+    """BASE: where the payload goes, when not where the config says (pack_uefi's loaders). HEADER: the boot image's, the same."""
     config = C.load(efi)
     uefi = config['UEFI']
     base = base or uefi['PayloadBase']
     fb = screen_of(config)
     duet = duet_of(efi)
-    fastboot = config['Booter']['Fastboot']
+    fastboot = dict(config['Booter']['Fastboot'])
+    if header is not None:
+        fastboot['HeaderVersion'] = header
     try:
         dtb = efi / uefi['DeviceTree']
         trees = dtb.read_bytes() if dtb.is_file() else b''

@@ -178,6 +178,8 @@ How the phone gets to the loader: which phone, which boot image, which loader.
    **Description**: the Android boot image header `fastboot boot` is given: `0` to `4`. The phone's own when it is 0,
    1 or 2 (a MediaTek's whichever it is); else 1, which ABLs of every generation take from `fastboot boot` (the device trees appended to the kernel).
    3 and 4 are made too, for a MediaTek and an ABL that takes nothing older; their trees come from the phone's `vendor_boot`.
+   An ABL may take an image with 1, answer `OKAY` and stand still with the maker's logo on: set the phone's own header then.
+   In a recovery the ZIP writes that second image by itself, `UEFI-NAME-header4.img`.
 
 3. **`OsVersion`**\
    **Type**: `plist integer`\

@@ -104,7 +104,7 @@ Laid out as OpenCorePkg is.
 
 `fastboot boot` takes an Android boot image. OpenCore makes the header the phone's own boot image has when it is
 0, 1 or 2, else 1 (what ABLs of every generation take from `fastboot boot`); 3 and 4 are made too, for an ABL that
-will take nothing older (`Booter > Fastboot > HeaderVersion`). The phone's device trees go where that header keeps
+will take nothing older (`Booter > Fastboot > HeaderVersion`); from a recovery both are written. The phone's device trees go where that header keeps
 them: appended to the kernel (0, 1), the dtb section (2), or nowhere (3, 4: ABL takes them from `vendor_boot`).
 The header carries the phone's own `os_version` and a command line of its own, its page size is the phone's own,
 and where the stock image has an AVB footer the image gets one with the same properties (a Pixel's bootloader

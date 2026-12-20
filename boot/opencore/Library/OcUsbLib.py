@@ -53,6 +53,8 @@ QCOM_CLOCKS = {
     'kona': QCOM_NEW, 'sm8250': QCOM_NEW, 'lahaina': QCOM_NEW, 'sm8350': QCOM_NEW, 'yupik': QCOM_NEW, 'sm7325': QCOM_NEW,
     'sc7280': QCOM_NEW,
     'kalama': (0x39004, (0x39088, 0x3908c), 0x39018, 0x39024, 0x39028, 0x12000, 0x39044),
+    'volcano': (0x39004, (0x3908c, 0x39090), 0x39018, 0x39024, 0x39028, 0x12000, 0x39044),
+    'sun': (0x39004, (0x3908c, 0x39090), 0x39018, 0x39028, 0x3902c, 0x12000, 0x39048),
     'waipio': (0x49004, (0x49084, 0x49088), 0x49018, 0x49020, 0x49024, 0x22000, 0x49040),
     'sm8150': (0xf004, (0xf078, 0xf07c), 0xf010, 0xf014, 0xf018, 0x12000, 0xf034),
     'sm6150': (0xf004, (0xf078, 0xf07c, 0x6a004), 0xf010, 0xf014, 0xf018, 0xd000, 0xf034),
@@ -68,16 +70,20 @@ QCOM_CLOCKS = {
 QCOM_CLOCKS.update({'sm8550': QCOM_CLOCKS['kalama'], 'sm8450': QCOM_CLOCKS['waipio'], 'sm6350': QCOM_CLOCKS['lagoon'], 'sm6125': QCOM_CLOCKS['trinket'],
                     'sm6375': QCOM_CLOCKS['blair'], 'sdm636': QCOM_CLOCKS['sdm660'], 'sdm630': QCOM_CLOCKS['sdm660'],
                     # cliffs (SM8635, the 8s Gen 3): gcc-cliffs.c has the USB block at kalama's offsets, register for register
-                    'cliffs': QCOM_CLOCKS['kalama'], 'sm8635': QCOM_CLOCKS['kalama']})
+                    'cliffs': QCOM_CLOCKS['kalama'], 'sm8635': QCOM_CLOCKS['kalama'],
+                    # (so has gcc-pineapple.c, the 8 Gen 3's)
+                    'pineapple': QCOM_CLOCKS['kalama'], 'sm8650': QCOM_CLOCKS['kalama'],
+                    'sm7635': QCOM_CLOCKS['volcano'], 'sm8750': QCOM_CLOCKS['sun']})
 # the switch of the eUSB2 PHY's reference clock, in the unit its tree calls tcsrcc
-# (cliffs': no step. Its pineapple tcsrcc's USB2 clkref would be tcsrcc-sm8650.c's 0x31118, but reading
-# 0x1f71118 hangs a Xiaomi 14 Civi in OpenDuet until the watchdog resets it, so the switch stays as
-# the bootloader left it, as where it is not known)
-EUSB2_REFERENCE = {'kalama': 0x15118, 'sm8550': 0x15118}
+# (pineapple and cliffs: no step. Linux counts their switch, 0x31118, from a unit at 0x1fc0000, and the phones' own trees
+# have that unit begin at 0x1f40000: 0x1f71118 is another register, and reading it hangs a Xiaomi 14 Civi until the
+# watchdog resets it. The vendor's driver has 0xb1118 there. That phone answers adb with the switch as the bootloader left
+# it, and so it stays. volcano's PHY has no switch in its tree)
+EUSB2_REFERENCE = {'kalama': 0x15118, 'sm8550': 0x15118, 'sun': 0x2000, 'sm8750': 0x2000}
 GPLL0_FIFTH = 0x109             # a source's settings: GPLL0 (600 MHz on all of them) / 5
 QSCRATCH = 0xf8800              # Qualcomm's own registers around the controller
 SNPS, QUSB, QUSB_V2 = 'qcom,usb-hsphy-snps-femto', 'qcom,qusb2phy', 'qcom,qusb2phy-v2'
-EUSB2 = 'qcom,usb-snps-eusb2-phy'
+EUSB2, M31 = 'qcom,usb-snps-eusb2-phy', 'qcom,usb-m31-eusb2-phy'
 PHY_AT = 0x800                  # the USB 2 port's registers in its PHY's block
 
 
@@ -162,6 +168,21 @@ def eusb2_steps(phy: int, node: fdt.Node, crystal: int) -> list[str]:
             *(f'write {phy + at:#x} {value:#x}' for at, value in pairs(node, 'qcom,param-override-seq')),
             change(0x64, 0xc, 0xc), change(0x3c, 1, 1), change(0x54, 2, 2), change(0x54, 4), change(0x50, 2),
             change(0x64, 8), 'wait 100']
+
+
+def m31_steps(phy: int, node: fdt.Node, crystal: int) -> list[str]:
+    """M31's eUSB2 PHY (8 Elite), in the order Linux's phy-qcom-m31-eusb2.c has. Its repeater, as with Synopsys's, stays as
+    the bootloader left it."""
+    def change(at: int, mask: int, value: int = 0) -> str:
+        return f'change {phy + at:#x} {mask:#x} {value:#x}'
+    if crystal // 2 != 38_400_000:
+        raise UsbError(f'its eUSB2 PHY\'s clock is of {crystal // 2} Hz, and what to set for that is not known')
+    return [change(0x94, 2, 2), change(0x50, 2, 2), change(0x54, 1, 1), change(0x154, 1), change(0xb8, 1, 1),
+            change(0x54, 0x70, 0x60),                                                           # (its PLL, for that clock)
+            change(0x16c, 0xc), change(0x17c, 0xf, 7), change(0x168, 7), change(0x15c, 3),      # (the line's levels)
+            *(f'write {phy + at:#x} {value:#x}' for at, value in pairs(node, 'qcom,param-override-seq')),
+            change(0x64, 8, 8), change(0x64, 4, 4), change(0x3c, 1, 1), change(0x54, 2, 2), change(0x54, 4),
+            change(0x50, 2), change(0x64, 8), change(0x94, 2), 'wait 2000']
 
 
 def crystal_of(root: fdt.Node) -> int:
@@ -314,7 +335,7 @@ def dwc3(root: fdt.Node, regs, path: str) -> dict:
     inner = [child for child in node.children if child.cells('usb-phy')] + [node]
     kinds, phy = [], None
     for each in named(inner[0].cells('usb-phy')):
-        kind = next((k for k in (SNPS, EUSB2, QUSB_V2, QUSB) if k in root.find(each).compatible()), None)
+        kind = next((k for k in (SNPS, EUSB2, M31, QUSB_V2, QUSB) if k in root.find(each).compatible()), None)
         kinds += root.find(each).compatible()
         if kind and regs.get(each) and phy is None:
             names, phy = root.find(each).strings('reg-names'), each
@@ -331,14 +352,14 @@ def dwc3(root: fdt.Node, regs, path: str) -> dict:
     gdsc = regs[supply[0]][0][0] if supply else gcc + row[0] if gcc and row else 0
     known = bool(row and gcc and gdsc == gcc + row[0])          # (the phone's main port, not its second one)
     steps = qcom_clock_steps(gcc, row, gdsc) if known else power_steps(gdsc) if gdsc else []
-    if phy_kind == EUSB2:
+    if phy_kind in (EUSB2, M31):
         steps += eusb2_reference(root, regs, chip, root.find(phy))
     if known:
         steps += [f'change {gcc + row[5]:#x} 0x1 0x1', 'wait 150', f'change {gcc + row[5]:#x} 0x1 0x0', 'wait 100']
     if phy_kind == SNPS:
         steps += snps_steps(phy_base, root.find(phy))
-    elif phy_kind == EUSB2:
-        steps += eusb2_steps(phy_base, root.find(phy), crystal_of(root))
+    elif phy_kind in (EUSB2, M31):
+        steps += (eusb2_steps if phy_kind == EUSB2 else m31_steps)(phy_base, root.find(phy), crystal_of(root))
     else:
         scheme = root.find(phy).string('qcom,phy-clk-scheme')
         steps += qusb_steps(phy_base, root.find(phy), phy_kind == QUSB_V2,

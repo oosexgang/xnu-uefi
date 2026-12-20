@@ -33,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'boot/opencore'))
 from Library import OcDualLib, OcDuetLib, OcDarwinLib, OcRamDiskLib  # noqa: E402
+from Library.OcProfileLib import OTHER_BASES  # noqa: E402
 
 NAME = 'Darwin-OpenCore'
 # the phone's Python: static, so that it needs nothing of the recovery's
@@ -44,8 +45,6 @@ PYTHON_LIB = 'lib/python3.12'
 PYTHON_LEFT_OUT = ('test', 'idlelib', 'ensurepip', 'site-packages', 'tkinter', 'turtledemo', 'lib2to3', 'pydoc_data', 'sqlite3',
                    'unittest', 'asyncio', 'multiprocessing', 'distutils', 'venv', 'curses', 'dbm', 'wsgiref', 'xmlrpc',
                    '__pycache__', 'config-3.12-aarch64-linux-musl')
-# where else a loader looks for its payload, for phones whose RAM is not free at 0xF0000000 (the UEFI alone)
-OTHER_BASES = (0xB0000000, 0xD0000000, 0x90000000, 0x70000000, 0x50000000)
 UPDATER = 'boot/opencore/Platform/OpenRecovery/update-binary'
 REBOOT = 'boot/opencore/Platform/OpenRecovery/reboot.c'
 # what OpenCore and the tools it runs read of the checkout

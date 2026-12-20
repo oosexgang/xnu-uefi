@@ -171,8 +171,8 @@ class Usb(unittest.TestCase):
         usb = self.profile(snapdragon('sdm660', QUSB, 0xA800000), '')['usb']
         self.assertIn('until 0x88e3038 0x20 0x20', usb['steps'])
         self.assertIn('change 0x88e3004 0x80 0x0', usb['steps'])
-        other = {**FEMTO, 'compatible': b'qcom,usb-m31-eusb2-phy\0'}
-        self.assertIn('usb-m31-eusb2-phy', self.profile(snapdragon('sun', other), '')['usb']['why'])
+        other = {**FEMTO, 'compatible': b'qcom,usb-ssphy-qmp-usb3\0'}
+        self.assertIn('usb-ssphy-qmp-usb3', self.profile(snapdragon('sun', other), '')['usb']['why'])
         self.assertIn('init-seq', self.profile(snapdragon('sdm660', {**QUSB, 'qcom,qusb-phy-init-seq': b''}), '')['usb']['why'])
 
     def kalama(self, crystal: int = 76_800_000, chip: str = 'kalama') -> fdt.Node:
@@ -213,13 +213,46 @@ class Usb(unittest.TestCase):
                  'change 0x112000 0x1 0x0', 'change 0x88e3050 0x2 0x0']
         self.assertEqual([steps.index(step) for step in order], sorted(steps.index(step) for step in order))
 
+    def test_the_eusb2_phy_on_newer_chips(self):
+        """The 8 Gen 3 (issues 4 and 7) has kalama's offsets and no step for the switch; the 7s Gen 3 (issue 6) two branches
+        of the bus of its own."""
+        root = self.kalama(chip='pineapple')
+        root.find('/soc/clock-controller@1fc0000').props['reg'] = cells(0x1F40000, 0xC0000)
+        usb = self.profile(root, '')['usb']
+        self.assertTrue(usb['clocks'])
+        self.assertIn('change 0x139088 0x1 0x1', usb['steps'])
+        self.assertFalse([s for s in usb['steps'] if ' 0x1f' in s])
+        usb = self.profile(self.kalama(chip='volcano'), '')['usb']
+        self.assertTrue(usb['clocks'])
+        self.assertIn('change 0x13908c 0x1 0x1', usb['steps'])
+        self.assertIn('change 0x139090 0x1 0x1', usb['steps'])
+        self.assertFalse([s for s in usb['steps'] if ' 0x139088' in s or ' 0x1fd' in s])
+
+    def test_the_m31_phy(self):
+        """The 8 Elite (issues 3 and 5): its own PHY, let go last, after its clock's switch and its reset."""
+        def phone(crystal: int = 76_800_000) -> fdt.Node:
+            root = self.kalama(crystal, chip='sun')
+            root.find('/soc/clock-controller@1fc0000').props.update({'compatible': b'qcom,sun-tcsrcc\0syscon\0',
+                                                                     'reg': cells(0xF204008, 0x3004)})
+            phy = next(node for _, node in root.walk() if OcUsbLib.EUSB2 in node.compatible())
+            phy.props['compatible'] = b'qcom,usb-m31-eusb2-phy\0'
+            return root
+        usb = self.profile(phone(), '')['usb']
+        self.assertEqual((usb['controller'], usb['chip'], usb['clocks']), ('DWC3', 'sun', True))
+        steps = usb['steps']
+        order = ['until 0x139018 0x80000000 0x0', 'until 0x13902c 0x80000000 0x0', 'change 0xf206008 0x1 0x1',
+                 'change 0x112000 0x1 0x1', 'change 0x112000 0x1 0x0', 'change 0x88e3050 0x2 0x2', 'change 0x88e3054 0x70 0x60',
+                 'change 0x88e317c 0xf 0x7', 'change 0x88e3050 0x2 0x0', 'change 0x88e3094 0x2 0x0']
+        self.assertEqual([steps.index(step) for step in order], sorted(steps.index(step) for step in order))
+        self.assertIn('not known', self.profile(phone(38_400_000), '')['usb']['why'])
+
     def test_the_eusb2_phys_clock(self):
         steps = self.profile(self.kalama(38_400_000), '')['usb']['steps']       # (half of it: 19.2 MHz)
         self.assertIn('change 0x88e305c 0xff 0x90', steps)
         self.assertIn('change 0x88e3060 0xff 0x1', steps)
         self.assertIn('not known', self.profile(self.kalama(50_000_000), '')['usb']['why'])
         # a chip whose clocks are not known: the PHY all the same, no clock guessed
-        usb = self.profile(self.kalama(chip='pineapple'), '')['usb']
+        usb = self.profile(self.kalama(chip='niobe'), '')['usb']
         self.assertFalse(usb['clocks'])
         self.assertIn('change 0x88e3050 0x2 0x0', usb['steps'])
         self.assertFalse([s for s in usb['steps'] if ' 0x1fd' in s or ' 0x112' in s])

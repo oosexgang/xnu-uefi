@@ -1,5 +1,5 @@
 {
- "_comment": "Phones whose Darwin ports exist. framebuffer: the screen the phone's bootloader leaves lit. status: what was seen, and where it is recorded. Values are added only when they are known.",
+ "_comment": "Phones whose Darwin ports exist. framebuffer: the screen the phone's bootloader leaves lit. status: what was seen, and where it is recorded. fastboot_header: the boot image header its bootloader was seen to start from fastboot boot, where that is not what OpenCore would take. Values are added only when they are known.",
  "redwood": {
   "title": "POCO X5 Pro 5G",
   "vendor": "xiaomi",
@@ -28,6 +28,21 @@
    ],
    "note": "Darwin 27.2 home screen, 120 Hz + Arcturus Engine GMEM/PM4 scheduler."
   }
+ },
+ "asteroids": {
+  "title": "Nothing Phone (3a)",
+  "vendor": "nothing",
+  "soc": "sm7635",
+  "framebuffer": "0xE3940000",
+  "display": {
+   "width": 1080,
+   "height": 2392
+  },
+  "boot": {
+   "header_version": 4,
+   "fastboot_header": 4
+  },
+  "cpus": 8
  },
  "renoir": {
   "title": "Xiaomi Mi 11 Lite 5G",

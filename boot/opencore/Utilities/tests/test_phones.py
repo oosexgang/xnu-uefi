@@ -21,7 +21,7 @@ from Library import OcDuetLib, OcLkLib, OcProfileLib  # noqa: E402
 from Platform.OpenCore import OpenCoreBoot, OpenCoreBuild  # noqa: E402
 
 GIB = 1 << 30
-LOADERS = (0xF0000000, 0xB0000000, 0x70000000)           # what a kit has a loader for (tools/opencore-kit.py)
+LOADERS = (0xF0000000, 0xD0000000, 0xB0000000, 0x70000000)           # what a kit has a loader for (tools/opencore-kit.py)
 
 
 class Phone(NamedTuple):
@@ -38,6 +38,7 @@ class Phone(NamedTuple):
     line: int                                       # pixels a line
     payload: int                                    # where its RAM is free for it
     newer: bool = False                             # MediaTek: a property for each thing LK says of the screen
+    taken: tuple[int, ...] = ()                     # (address, bytes) the tree keeps for something else
 
 
 QCOM, MTK = 'qualcomm', 'mediatek'
@@ -48,14 +49,15 @@ PHONES = (
     Phone('fuxi', 'kalama', ((HIGH, 0xBA000000), (3 * GIB, 6 * GIB)), 4, (1080, 2400), 0xB8000000, ('abl_a', 'init_boot_a'), QCOM, 'ABL', 1, 1080, LOADERS[0]),
     Phone('gts8', 'taro', ((HIGH, HIGH + 8 * GIB),), 4, (1600, 2560), 0xB8000000, ('abl', 'boot', 'recovery'), QCOM, 'ABL', 1, 1600, LOADERS[0]),
     Phone('tiny', 'sdm439', ((HIGH, HIGH + 2 * GIB),), 1, (720, 1440), 0x90000000, ('abl', 'boot', 'recovery'), QCOM, 'ABL', 1, 720, LOADERS[0]),
-    Phone('old2g', 'msm8996', ((HIGH, HIGH + GIB),), 0, (1440, 2560), 0x83400000, ('aboot', 'boot', 'recovery'), QCOM, 'LK', 0, 1440, LOADERS[1]),
-    Phone('mtsmall', 'mt6739', ((GIB, 0x7E000000),), 0, (480, 960), 0x7C000000, ('lk', 'boot', 'recovery'), MTK, 'LK', 0, 480, LOADERS[2]),
-    Phone('rmx1811', 'mt6771', ((GIB, 0xBC000000),), 1, (720, 1520), 0xBA000000, ('lk', 'boot', 'recovery'), MTK, 'LK', 1, 736, LOADERS[1]),
+    Phone('old2g', 'msm8996', ((HIGH, HIGH + GIB),), 0, (1440, 2560), 0x83400000, ('aboot', 'boot', 'recovery'), QCOM, 'LK', 0, 1440, LOADERS[2]),
+    Phone('mtsmall', 'mt6739', ((GIB, 0x7E000000),), 0, (480, 960), 0x7C000000, ('lk', 'boot', 'recovery'), MTK, 'LK', 0, 480, LOADERS[3]),
+    Phone('rmx1811', 'mt6771', ((GIB, 0xBC000000),), 1, (720, 1520), 0xBA000000, ('lk', 'boot', 'recovery'), MTK, 'LK', 1, 736, LOADERS[2]),
     Phone('begonia', 'mt6785', ((GIB, 7 * GIB),), 2, (1080, 2340), 0x7DC80000, ('lk', 'boot', 'recovery'), MTK, 'LK', 2, 1088, LOADERS[0], True),
     Phone('ares', 'mt6893', ((GIB, 9 * GIB),), 3, (1080, 2400), 0x23C000000, ('lk_a', 'boot_a', 'vendor_boot_a'), MTK, 'LK', 3, 1088, LOADERS[0], True),
     Phone('camellia', 'mt6833', ((GIB, 5 * GIB),), 4, (1080, 2400), 0x7D000000, ('lk_a', 'boot_a', 'vendor_boot_a'), MTK, 'LK', 4, 1088, LOADERS[0], True),
     Phone('mttab', 'mt8183', ((GIB, 5 * GIB),), 2, (1200, 1920), 0x7C000000, ('lk', 'boot', 'recovery'), MTK, 'LK', 2, 1216, LOADERS[0]),
     Phone('oriole', 'gs101', ((HIGH, 4 * GIB), (0x880000000, 0xA00000000)), 4, (1080, 2400), 0xFAC00000, ('boot_a', 'vendor_boot_a'), 'google', 'ABL', 1, 1080, LOADERS[0]),
+    Phone('asteroids', 'volcano', ((HIGH, HIGH + 8 * GIB),), 4, (1080, 2392), 0xE3940000, ('abl_a', 'init_boot_a', 'vendor_boot_a'), QCOM, 'ABL', 4, 1080, LOADERS[1], taken=(0xF3800000, 0x4400000)),
     Phone('beyond1lte', 'exynos9820', ((HIGH, 4 * GIB),), 1, (1440, 3040), 0xCA000000, ('BOOT', 'RECOVERY'), 'samsung', 'ABL', 1, 1440, LOADERS[0]),
 )
 
@@ -82,6 +84,8 @@ def tree(phone: Phone) -> fdt.Node:
         kept = root.child('reserved-memory', create=True)
         kept.props = {'#address-cells': cells(2), '#size-cells': cells(2), 'ranges': b''}
         kept.child(f'splash_region@{phone.screen:x}', create=True).props = {'reg': wide(phone.screen, 0x2400000)}
+        if phone.taken:
+            kept.child(f'trust_ui_vm_region@{phone.taken[0]:x}', create=True).props = {'reg': wide(*phone.taken)}
     return root
 
 
@@ -122,6 +126,39 @@ class Phones(unittest.TestCase):
             free = [base for base in LOADERS if not OcProfileLib.payload_room(root, regs, base)]
             self.assertEqual(free[:1], [phone.payload])
         self.each(check)
+
+    def test_the_other_header(self):
+        """Issue 6: an ABL that takes an image with header 1 and stands still. A second one has the phone's own."""
+        def check(phone, p):
+            own = phone.header in (3, 4) and phone.bootloader == 'ABL'
+            self.assertEqual(OpenCoreBuild.other_header(p), None if not own else 1 if phone.made == phone.header else phone.header)
+        self.each(check)
+
+    def test_the_report_says_where_else_the_payload_goes(self):
+        def check(phone, p):
+            row = next(r for r in OcProfileLib.checklist(p, None) if 'for the payload' in r[1])
+            if phone.payload == LOADERS[0]:
+                self.assertEqual(row[0], 'ok')
+            else:
+                self.assertEqual(row[0], 'NOTE')
+                self.assertIn(f'{phone.payload:#x}', row[2])
+        self.each(check)
+
+    def test_the_screens_size_from_the_panel(self):
+        """A recovery that does not say the size: the panel the bootloader named, or the only size there is; no guess."""
+        phone = next(p for p in PHONES if p.name == 'fuxi')
+        root = tree(phone)
+        mdss = root.child('soc', create=True).child('qcom,mdss_mdp@ae00000', create=True)
+        for name, height in (('qcom,mdss_dsi_one', 2400), ('qcom,mdss_dsi_two', 2392)):
+            timings = mdss.child(name, create=True).child('qcom,mdss-dsi-display-timings', create=True)
+            for rate in range(2):
+                timings.child(f'timing@{rate}', create=True).props = {'qcom,mdss-dsi-panel-width': cells(1080),
+                                                                      'qcom,mdss-dsi-panel-height': cells(height)}
+        self.assertEqual(OcProfileLib.panel_size(root, 'qcom,mdss_dsi_two'), (1080, 2392))
+        self.assertIsNone(OcProfileLib.panel_size(root, 'qcom,mdss_dsi_three'))
+        mdss.children.pop()
+        self.assertEqual(OcProfileLib.panel_size(root), (1080, 2400))
+        self.assertIsNone(OcProfileLib.panel_size(tree(phone)))
 
     def test_the_image(self):
         """Made as for the phone, then taken apart: the screen in OpenDuet's config, and the payload where it looks."""

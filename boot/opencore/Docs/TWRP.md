@@ -11,6 +11,7 @@ that phone's EFI folder and UEFI there, with no computer. По-русски: [TW
    | File | What it is |
    | --- | --- |
    | `UEFI-NAME.img` | OpenDuet and the loader, no kernel: where the ZIP has none or the phone cannot run it |
+   | `UEFI-NAME-header4.img` | the same UEFI in a boot image of the other kind, for a phone whose own is newer (header 3 or 4) |
    | `Darwin-NAME.img` | the same with the kernel and the RAM disk |
    | `EFI/` | the folder it was made from; a change in it is kept when the ZIP is flashed again |
    | `REPORT.md` | what the phone has and what Darwin lacks on it: the one to send |
@@ -18,6 +19,9 @@ that phone's EFI folder and UEFI there, with no computer. По-русски: [TW
 
 3. Start it from a computer, the phone in its bootloader: `fastboot boot UEFI-NAME.img`. It runs from RAM; a restart
    brings Android back.
+
+   If fastboot answers `OKAY` and the maker's logo stays on, the bootloader most likely did not start the image. Restart the
+   phone into its bootloader and try the second one: `fastboot boot UEFI-NAME-header4.img`.
 
 **This ZIP writes no partition.** (The other one does: [below](#in-the-recoverys-place).) It mounts Android's read only and puts files on the storage. The recovery may say that
 the ZIP is not signed: it is not.
@@ -107,8 +111,9 @@ its clock's from the phone's device tree, and writes the steps into `config.plis
 what came of it. OpenDuet drives two kinds of controllers:
 
 - MediaTek's MUSB (USB 2 phones);
-- a Snapdragon's DWC3, at USB 2 speed, with the PHYs `qusb2phy`, `qusb2phy-v2` and `usb-hsphy-snps-femto`, and `usb-snps-eusb2-phy` of
-  the 8 Gen 2 and newer. That last one was written after the public sources and has not been seen on a phone yet.
+- a Snapdragon's DWC3, at USB 2 speed, with the PHYs `qusb2phy`, `qusb2phy-v2` and `usb-hsphy-snps-femto`,
+  `usb-snps-eusb2-phy` (8 Gen 2, 8 Gen 3, 8s Gen 3, 7s Gen 3) and `usb-m31-eusb2-phy` (8 Elite). Of the last two only the
+  first was seen to work, on an 8s Gen 3.
 
 With any other, such as the USB 3 one of bigger MediaTeks, the UEFI starts all the same and does not answer adb. The
 DWC3 was seen to work on a phone, the POCO X5 Pro (Snapdragon 778G); the MUSB only on a model of it so far.

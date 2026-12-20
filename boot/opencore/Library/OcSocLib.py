@@ -20,13 +20,15 @@ RECOGNISED = (QUALCOMM, MEDIATEK) + TESTED      # what OpenCore dumps and drafts
 PLATFORMS = {
     'msmnile': 'sm8150', 'kona': 'sm8250', 'lahaina': 'sm8350', 'taro': 'sm8450', 'cape': 'sm8475',
     'kalama': 'sm8550', 'pineapple': 'sm8650', 'cliffs': 'sm8635', 'sun': 'sm8750',
+    'volcano': 'sm7635',
     'yupik': 'sm7325', 'lito': 'sm7250', 'atoll': 'sm7125', 'lagoon': 'sm6350', 'parrot': 'sm7450', 'crow': 'sm7550',
     'sm6150': 'sm6150', 'trinket': 'sm6125', 'bengal': 'sm6115', 'khaje': 'sm6225', 'blair': 'sm6375',
     'holi': 'sm4350', 'sdm845': 'sdm845', 'sdm710': 'sdm710', 'sdm670': 'sdm670', 'sdm660': 'sdm660',
     'sdm636': 'sdm636', 'msm8998': 'msm8998', 'msm8996': 'msm8996',
 }
 # qcom,msm-id's first cell -> SoC (Linux, drivers/soc/qcom/socinfo.c); only the ones checked against a phone or the table
-MSM_IDS = {339: 'sm8150', 356: 'sm8250', 415: 'sm8350', 457: 'sm8450', 519: 'sm8550', 557: 'sm8650', 475: 'sm7325'}
+MSM_IDS = {339: 'sm8150', 356: 'sm8250', 415: 'sm8350', 457: 'sm8450', 519: 'sm8550', 557: 'sm8650', 475: 'sm7325',
+           614: 'sm8635', 618: 'sm8750', 636: 'sm7635'}
 NAMES = {
     'sm8150': 'Snapdragon 855/860', 'sm8250': 'Snapdragon 865/870', 'sm8350': 'Snapdragon 888',
     'sm8450': 'Snapdragon 8 Gen 1', 'sm8475': 'Snapdragon 8+ Gen 1', 'sm8550': 'Snapdragon 8 Gen 2',
@@ -35,7 +37,7 @@ NAMES = {
     'sm7325': 'Snapdragon 778G', 'sm7350': 'Snapdragon 780G', 'sm7250': 'Snapdragon 765G', 'sm7225': 'Snapdragon 750G',
     'sm7125': 'Snapdragon 720G', 'sm7450': 'Snapdragon 7 Gen 1', 'sm7550': 'Snapdragon 7 Gen 3',
     'sm7150': 'Snapdragon 730/730G/732G', 'sm7435': 'Snapdragon 7s Gen 2', 'sm7475': 'Snapdragon 7+ Gen 2',
-    'sm7675': 'Snapdragon 7+ Gen 3', 'sm6450': 'Snapdragon 6 Gen 1', 'sm4375': 'Snapdragon 4 Gen 1',
+    'sm7635': 'Snapdragon 7s Gen 3', 'sm7675': 'Snapdragon 7+ Gen 3', 'sm6450': 'Snapdragon 6 Gen 1', 'sm4375': 'Snapdragon 4 Gen 1',
     'sm4450': 'Snapdragon 4 Gen 2', 'sm6115': 'Snapdragon 662',
     'sm6350': 'Snapdragon 690', 'sm6375': 'Snapdragon 695', 'sm6225': 'Snapdragon 680', 'sm6150': 'Snapdragon 675',
     'sm6125': 'Snapdragon 665', 'sm4350': 'Snapdragon 480',
