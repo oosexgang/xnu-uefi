@@ -65,11 +65,12 @@ enum {
 	                                         * board lists one of the two */
 	DARWIN_HAS_TOUCH_FT5X06    = 1u << 21,  /* a FocalTech controller of the FT5x06 register family (FT5x06, FT5x46,
 	                                         * FT6x36 ...) on I2C, wired as touch-i2c { } says (board/ft5x06.c) */
-	DARWIN_HAS_TOUCH_SPI       = 1u << 23,  /* a Synaptics TouchComm or a Novatek NT36xxx on SPI, wired as touch { } says;
+	DARWIN_HAS_TOUCH_SPI       = 1u << 24,  /* a Synaptics TouchComm or a Novatek NT36xxx on SPI, wired as touch { } says;
 	                                         * which of them, the driver asks (board/touch_spi.c) */
 	DARWIN_HAS_BLUETOOTH_WCN6750 = 1u << 22, /* a WCN6750's Bluetooth on serial engine 7 of the first QUP, BT_EN on pin 85,
 	                                         * as redwood has it (board/bt_wcn6750.c, board/bt_host.c) */
 	DARWIN_HAS_CPUFREQ_SCMI = 1u << 16,     /* CPU performance queries via SCMI */
+	DARWIN_HAS_TOUCH_SYNAPTICS = 1u << 23,  /* a Synaptics TCM touch screen on SPI, wired as touch { } says (board/synaptics.c) */
 };
 
 /* how the panel's light is set (bsd/dev/board/backlight.c) */
@@ -365,6 +366,7 @@ struct darwin_board {
 		uint32_t dsp_memory, dsp_memory_size;   /* the Wi-Fi DSP's reserved memory, for a radio on the SoC's own DSP */
 		int16_t pin[3];                 /* the radio's enable, Bluetooth's reset and its sw-ctrl; -1: not said */
 		char supply[3][8];              /* RPMh's names of the radio's vdd-cx-mx, 1.8 V and 1.3 V; "": not said */
+		uint32_t radio_addresses, msi_register; /* iommu pool base / msi_addr reg; 0: driver's first-phone defaults */
 		const char *board_data, *regdb; /* the radio's board data and regulatory database, in fw-wifi/ */
 	} wifi;
 
