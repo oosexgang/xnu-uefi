@@ -576,7 +576,7 @@ DRIVER_NAMES = {
     'battery-uefi': 'Battery', 'buttons-pmic': 'Power and volume keys', 'adsp': 'Audio DSP (sound, battery manager)',
     'display-scan': 'Frames without tearing', 'virtio': 'The emulator\'s devices', 'gpu-a660': 'Graphics (Adreno 6xx)',
     'torch-pm8350c': 'Flashlight', 'touch-goodix': 'Touch screen (Goodix)', 'touch-ft3658u': 'Touch screen (FocalTech)',
-    'touch-ft5x06': 'Touch screen (FocalTech, I2C)', 'speaker-aw88261': 'Speaker', 'haptic-aw86927': 'Vibration',
+    'touch-spi': 'Touch screen (Synaptics or Novatek)', 'touch-ft5x06': 'Touch screen (FocalTech, I2C)', 'speaker-aw88261': 'Speaker', 'haptic-aw86927': 'Vibration',
     'camera-sm7325': 'Cameras', 'wifi-wcn6750': 'Wi-Fi', 'mic-wcd938x': 'Microphones', 'modem-sm7325': 'Modem',
     'bluetooth-wcn-uart': 'Bluetooth', 'bluetooth-wcn6750': 'Bluetooth', 'imu-lsm6dso': 'Rotation sensor',
     'imu-bmi160': 'Rotation sensor',

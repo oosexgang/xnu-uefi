@@ -8,6 +8,9 @@
 #   tools/ios/run.sh check         the phone and what has been built; changes nothing
 #   tools/ios/run.sh system        the system image into the phone's RAM (some minutes over USB 2; in pieces under 4 GiB)
 #   tools/ios/run.sh run [SECS]    the kernel started; its log fetched as it runs, until it comes back (default 600 s)
+#   tools/ios/run.sh stages        the shaders the last run compiled for the GPU, into the next small image (run does it
+#                                  itself as it ends): /var is empty at every start, and each one not in the image is
+#                                  compiled again while the interface moves
 #   tools/ios/run.sh log           the loader's log, and the kernel's so far
 #   tools/ios/run.sh screen [PNG]  a picture of the phone's screen
 #   tools/ios/run.sh stop          the kernel asked to come back to the loader
@@ -102,6 +105,40 @@ fetch_log() { # FILE
 	T=15 fb oem log | grep -q OKAY && T=60 fb get_staged "$1.raw" > /dev/null && tr -d '\0' < "$1.raw" > "$1" && rm -f "$1.raw"
 }
 
+# the compiled shaders the last run handed over (init/to_bench.c, boot-arg out_mb), added to those of the runs before,
+# and the small image made again with them. They come of Apple's shaders: they stay in IOS, as everything of theirs
+SEED=${SEED:-$IOS/obj/metal-cache-seed}
+SEED_MB=${SEED_MB:-7}           # (kernel, small image and firmware list are one payload of 64 MB at most)
+stages() {
+	local raw=$LOGS/out.raw before after
+	rm -f "$raw"
+	if [ -n "$SERIAL" ]; then
+		ua exec-out out > "$raw" 2> /dev/null || true
+	else
+		fb oem sound | grep -q OKAY && T=120 fb get_staged "$raw" > /dev/null || true
+	fi
+	if [ "$(head -c 8 "$raw" 2> /dev/null | tr -d '\0')" != RWOUT001 ]; then
+		rm -f "$raw"
+		say "no compiled shaders from this run (they need the GPU: PROFILE= or phone_metal)"
+		return 0
+	fi
+	mkdir -p "$SEED"
+	before=$(seed_state)
+	if ! "$PYTHON3" "$KERNEL_TREE/darwin/tools/bench-out.py" "$raw" "$SEED" --stages --most "$SEED_MB"; then
+		say "the shaders were not taken: this kernel checkout's bench-out.py does not know how (the run itself is done)"
+		return 0
+	fi
+	rm -f "$raw"
+	after=$(seed_state)
+	if [ "$before" = "$after" ]; then
+		say "every shader of this run was in the image already"
+		return 0
+	fi
+	say "the small image again, with $(find "$SEED" -type f | wc -l | tr -d ' ') compiled shaders in it"
+	ARCTURUS_CACHE_SEED=$SEED "$OC_REPO/tools/ios/build.sh" small "$BOARD" || die "the small image was not made: tools/ios/build.sh small $BOARD"
+}
+seed_state() { find "$SEED" -type f -exec cksum {} + 2> /dev/null | sort | cksum; }
+
 size_of() { wc -c < "$1" | tr -d ' '; }
 
 case "${1:-check}" in
@@ -152,7 +189,7 @@ run)
 	[ -n "$SERIAL" ] || loader
 	board
 	secs=${2:-600}
-	a=$(args "loader_return_after=$secs" "epoch=$(date +%s)")
+	a=$(args "loader_return_after=$secs" "epoch=$(date +%s)" "out_mb=24")
 	say "$BOARD: $a"
 	# which of the phone's firmware the loader reads for the kernel, from the phone's partitions (fwread.c): the board
 	# package's own names; the loader adds what the phone's device tree says it has
@@ -177,6 +214,7 @@ run)
 			fi
 		done
 		say "the log: $LOGS/$stamp-run.log"
+		stages
 		exit 0
 	fi
 	T=120 fb stage "$DK/run-payload.bin" | grep -q OKAY || die "the upload failed"
@@ -190,7 +228,12 @@ run)
 		case "$result" in running*) ;; "") say "no answer: busy, or the phone reset" ;; *) break ;; esac
 	done
 	say "result: ${result:-none}"
-	if fetch_log "$LOGS/$stamp-run.log"; then say "the log: $LOGS/$stamp-run.log"; fi ;;
+	if fetch_log "$LOGS/$stamp-run.log"; then say "the log: $LOGS/$stamp-run.log"; fi
+	stages ;;
+stages)
+	[ -n "$SERIAL" ] || loader
+	board
+	stages ;;
 log)
 	if [ -n "$SERIAL" ]; then ua shell log; exit 0; fi
 	loader
@@ -220,5 +263,5 @@ PY
 stop)
 	if [ -n "$SERIAL" ]; then ua shell stop; else fb oem stop; fi ;;
 *)
-	sed -n '2,19p' "$0" ;;
+	sed -n '2,22p' "$0" ;;
 esac

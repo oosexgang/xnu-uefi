@@ -67,6 +67,15 @@ run is `phone_first`'s: one core, drawn in software, nothing of the phone touche
 `PROFILE=phone_look`, and the board's own arguments alone with `PROFILE=`. `run.sh screen` takes a picture of the
 phone's screen while it runs, `run.sh stop` brings the kernel back.
 
+### The GPU's shaders, compiled once
+
+iOS's shaders are compiled on the phone for its own GPU, some hundreds of them, each the first time a frame needs it. The
+phone's `/var` starts empty at every run from RAM, so without help all of them are compiled again at every start, while
+a finger is on the screen. With the GPU on (`PROFILE=`) the system hands each compiled shader over as it is made,
+`run.sh run` takes them off the phone when the run is over and makes the small image again with them; the next run reads
+them instead. `run.sh stages` does the same by hand. What one phone compiled serves every phone with the same GPU. They
+are made of Apple's shaders and stay on your computer.
+
 ## The phone's own firmware
 
 The touch screen, the GPU, Wi-Fi, Bluetooth and the DSPs run firmware that is the maker's, not ours: `opencore firmware`
@@ -94,7 +103,8 @@ start: without it the touch screen does not answer.
 
 The loader does the same reading on the phone, each time it starts a kernel, so that nothing has to be copied from the
 computer. It reads super's logical partitions, ext4, EROFS (LZ4 too), FAT and exFAT with the loader's own read-only
-file systems (`arch/arm64/boot/src/volume.h`, tested against real images by `tests/fs/run.sh`), in the slot the phone
+file systems (`arch/arm64/boot/src/volume.h`, tested against real images by `tests/fs/run.sh`,
+and against damaged ones by `tests/fs/fuzz.sh`), in the slot the phone
 runs (misc's boot control block, else the GPT's attributes). It reads the device tree the phone's own firmware gave and works out from it what
 the phone has. The same rules run in `opencore firmware`, which prints them:
 

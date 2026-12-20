@@ -720,9 +720,9 @@ fw_panel_light(void)
 static void
 fw_args(char *out, unsigned room, const char *cmdline)
 {
-	static const char *const names[] = { "adsp=", "gpu=", "touchscreen=", "backlight=", NULL };
-	int has[4] = { 0, 0, 0, 0 };
-	static char light[128];
+	static const char *const names[] = { "adsp=", "gpu=", "touchscreen=", "backlight=", "touch_maker=", NULL };
+	int has[5] = { 0, 0, 0, 0, 0 };
+	static char light[128], maker[40];
 	unsigned n = 0;
 
 	out[0] = 0;
@@ -737,7 +737,7 @@ fw_args(char *out, unsigned room, const char *cmdline)
 			has[i] |= starts_with(c, names[i]);
 		}
 	}
-	const char *add[4] = { NULL, NULL, NULL, NULL };
+	const char *add[5] = { NULL, NULL, NULL, NULL, NULL };
 
 	if (!has[0] && fw_hw.battery == 1 && fw_packed("adsp.mdt")) {
 		add[0] = "adsp=1";      /* the battery, and the speaker's DSP */
@@ -747,6 +747,11 @@ fw_args(char *out, unsigned room, const char *cmdline)
 	}
 	if (!has[2] && fw_hw.touch[0] != 0) {
 		add[2] = "touchscreen=1";
+	}
+	/* (whom the kernel's driver for either of these two asks first: board/touch_spi.c) */
+	if (!has[4] && (starts_with(fw_hw.touch, "synaptics") || starts_with(fw_hw.touch, "novatek") || starts_with(fw_hw.touch, "nvt"))) {
+		format_into(maker, sizeof(maker), "touch_maker=%s", fw_hw.touch);
+		add[4] = maker;
 	}
 	/*
 	 * The panel's light, where the board does not describe it (no backlight= of its own): a DCS panel by its own
@@ -763,7 +768,7 @@ fw_args(char *out, unsigned room, const char *cmdline)
 		}
 		add[3] = light;
 	}
-	for (unsigned i = 0; i < 4; i++) {
+	for (unsigned i = 0; i < 5; i++) {
 		for (const char *c = add[i]; c != NULL && *c && n + 2 < room; c++) {
 			out[n++] = *c;
 		}
