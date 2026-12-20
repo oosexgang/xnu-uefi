@@ -250,6 +250,14 @@ def uefi_alone(efi: Path, darwin: Path | None = None, free=lambda base: True, cm
         if not errors and free(base):
             if base != loaders[0][0]:
                 say(f'  the loader for {base:#x}: the phone\'s RAM is not free at {loaders[0][0]:#x}')
+            elif base != C.PAYLOAD_BASE:
+                # (the folder's own loader is built for PAYLOAD_BASE unless it was made otherwise: at another
+                # address it does not find the payload, and the UEFI sits on its logo answering nothing --
+                # chenfeng, where 0xf0000000 is reserved and the loader for 0xd0000000 is a kit's prebuilt one)
+                say(f'  warning: PayloadBase {base:#x} is not {C.PAYLOAD_BASE:#x}, where the folder\'s loader '
+                    'looks for its payload; if it was not built for this address, the UEFI will not answer adb. '
+                    'Leave PayloadBase at '
+                    f'{C.PAYLOAD_BASE:#x} and give a kit with prebuilt/loaders/{base:x}.efi (--darwin)')
             driver = OcUsbLib.entry(C.load(efi)['UEFI'].get('Usb', {}))
             return base, OcBootImageLib.payload([('loader.efi', loader), *([(OcUsbLib.ENTRY, driver)] if driver else [])],
                                                 cmdline, usb=True)
